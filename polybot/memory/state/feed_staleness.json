@@ -1,21 +1,21 @@
 {
-  "updated_at": 1796187809.3286057,
+  "updated_at": 1796274185.6537316,
   "feeds": [
     {
       "name": "chainlink",
       "n": 0,
       "n_total": 0,
-      "connected": true
+      "connected": false
     },
     {
       "name": "clob_ws",
       "n": 2000,
-      "n_total": 38388293,
+      "n_total": 34535752,
       "connected": true,
       "p50": 0.0,
       "p95": 0.0,
-      "p99": 0.09,
-      "max": 1.367
+      "p99": 0.0,
+      "max": 0.932
     }
   ]
 }
