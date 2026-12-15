@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import concurrent.futures
+import inspect
 import logging
 import os
 import random
+import re
 import time
 from collections import deque
 from typing import Any
@@ -15,6 +17,7 @@ from py_clob_client_v2.client import ClobClient
 from py_clob_client_v2.clob_types import (
     AssetType,
     BalanceAllowanceParams,
+    BuilderConfig,
     MarketOrderArgs,
     OrderArgs,
     OrderType,
@@ -257,6 +260,34 @@ def _update_fill_stats(filled: bool, side: str, reason: str = "") -> None:
 # Module-level helpers
 # ---------------------------------------------------------------------------
 
+_BUILDER_CODE_RE = re.compile(r"^0x[0-9a-fA-F]{64}$")
+_ZERO_BYTES32 = "0x" + ("0" * 64)
+
+
+def _optional_builder_kwargs(client_cls: Any = ClobClient) -> dict[str, Any]:
+    """Return optional builder_config kwargs when POLYMARKET_BUILDER_CODE is set."""
+    raw = os.environ.get("POLYMARKET_BUILDER_CODE", "").strip()
+    if not raw:
+        return {}
+    if not _BUILDER_CODE_RE.match(raw) or raw.lower() == _ZERO_BYTES32:
+        logger.warning(
+            "Ignoring invalid POLYMARKET_BUILDER_CODE: expected non-zero 64-hex bytes32 (0x + 64 hex chars)"
+        )
+        return {}
+    try:
+        params = inspect.signature(client_cls).parameters
+    except (TypeError, ValueError):
+        return {}
+    if "builder_config" not in params and not any(
+        p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values()
+    ):
+        logger.warning(
+            "Ignoring POLYMARKET_BUILDER_CODE: ClobClient does not accept builder_config"
+        )
+        return {}
+    return {"builder_config": BuilderConfig(builder_code=raw.lower())}
+
+
 def _create_clob_client() -> ClobClient:
     """Create and authenticate a ClobClient from env vars. Raises on failure."""
     private_key = os.environ.get("POLYMARKET_PRIVATE_KEY")
@@ -274,6 +305,7 @@ def _create_clob_client() -> ClobClient:
         chain_id=137,
         signature_type=SignatureTypeV2.POLY_GNOSIS_SAFE,  # MetaMask EOA → Polymarket Safe
         funder=funder,
+        **_optional_builder_kwargs(ClobClient),
     )
     # Derive first (GET) — Cloudflare 403s POST /auth/api-key, so deriving
     # directly avoids a noisy log; create only for fresh accounts without keys.
